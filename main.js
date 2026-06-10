@@ -9,6 +9,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 const MODEL_PATHS = ["assets/models/skull.glb"];
 
 const ICON_SIZE = 1.0; // 모델 크기 (월드 단위)
+const HOVER_SCALE = 1.35; // 마우스를 올렸을 때 커지는 배율
 
 // 행성 궤도 설정: rx(가로 반지름), rz(깊이 반지름), 기울기, 속도, 모델 개수
 const ORBITS = [
@@ -58,7 +59,7 @@ scene.add(dirLight);
 // ─────────────────────────────────────────────
 // 궤도
 // ─────────────────────────────────────────────
-const orbiters = []; // { mesh, orbit, angle0, spinSpeed }
+const orbiters = [];
 
 // 궤도선: 뒤쪽 절반과 앞쪽 절반을 나눠 각 레이어에 그린다
 function makeOrbitHalfLine(orbit, fromA, toA, layer) {
@@ -149,12 +150,19 @@ async function init() {
           ? normalizeModel(sources[iconIndex % sources.length].clone(true))
           : fallbackIcon(iconIndex);
       group.add(mesh);
-      orbiters.push({
+      const orbiter = {
         mesh,
         orbit,
         angle0: (i / orbit.count) * Math.PI * 2,
         spinSpeed: 0.5 + Math.random() * 0.5,
-      });
+        // 인터랙션 상태
+        scaleCur: 1,
+        scaleTarget: 1,
+        spinAccum: 0,
+        spinBoost: 0,
+      };
+      mesh.userData.orbiter = orbiter;
+      orbiters.push(orbiter);
       iconIndex++;
     }
   }
@@ -171,11 +179,68 @@ function fitCamera() {
 }
 fitCamera();
 
-// 마우스 패럴랙스
+// ─────────────────────────────────────────────
+// 마우스 인터랙션
+// ─────────────────────────────────────────────
 const pointer = new THREE.Vector2(0, 0);
+const raycaster = new THREE.Raycaster();
+raycaster.layers.enableAll();
+let hoveredOrbiter = null;
+
+// 마우스 아래에 있는 해골 찾기
+function pickOrbiter() {
+  raycaster.setFromCamera(pointer, camera);
+  const roots = orbiters.map((o) => o.mesh);
+  const hits = raycaster.intersectObjects(roots, true);
+  if (hits.length === 0) return null;
+  let node = hits[0].object;
+  while (node && !node.userData.orbiter) node = node.parent;
+  return node ? node.userData.orbiter : null;
+}
+
 window.addEventListener("pointermove", (e) => {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+
+  const hit = pickOrbiter();
+  if (hit !== hoveredOrbiter) {
+    if (hoveredOrbiter) hoveredOrbiter.scaleTarget = 1;
+    hoveredOrbiter = hit;
+    if (hoveredOrbiter) hoveredOrbiter.scaleTarget = HOVER_SCALE;
+    document.body.style.cursor = hoveredOrbiter ? "pointer" : "";
+  }
+});
+
+// 캐릭터 영상 인터랙션 상태
+const videoEl = document.getElementById("charVideo");
+let videoScale = 1;
+let videoTiltX = 0;
+let videoTiltY = 0;
+let videoShake = 0;
+
+window.addEventListener("pointerdown", (e) => {
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+
+  // 1) 해골을 클릭했으면: 핑글 돌면서 튀는 반응
+  const hit = pickOrbiter();
+  if (hit) {
+    hit.spinBoost = 12;
+    hit.scaleCur = HOVER_SCALE + 0.35;
+    return;
+  }
+
+  // 2) 캐릭터 영상을 클릭했으면: 꾹 눌렸다가 통통 돌아오는 반응
+  const r = videoEl.getBoundingClientRect();
+  if (
+    e.clientX >= r.left &&
+    e.clientX <= r.right &&
+    e.clientY >= r.top &&
+    e.clientY <= r.bottom
+  ) {
+    videoScale = 0.92;
+    videoShake = 1;
+  }
 });
 
 window.addEventListener("resize", () => {
@@ -191,6 +256,7 @@ const worldPos = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.getElapsedTime();
 
   for (const o of orbiters) {
@@ -200,11 +266,31 @@ function animate() {
       Math.sin(t * 0.8 + o.angle0) * 0.12,
       Math.sin(a) * o.orbit.rz
     );
-    o.mesh.rotation.y = t * o.spinSpeed;
+
+    // 클릭 시 핑글 도는 가속 회전 (서서히 감쇠)
+    o.spinAccum += o.spinBoost * dt;
+    o.spinBoost *= Math.exp(-4 * dt);
+    o.mesh.rotation.y = t * o.spinSpeed + o.spinAccum;
+
+    // 호버/클릭 크기 변화 (부드럽게 따라감)
+    o.scaleCur += (o.scaleTarget - o.scaleCur) * Math.min(1, dt * 8);
+    o.mesh.scale.setScalar(o.scaleCur);
+
     // 영상보다 뒤에 있으면 뒤 캔버스, 앞에 있으면 앞 캔버스에 그린다
     o.mesh.getWorldPosition(worldPos);
     setLayerDeep(o.mesh, worldPos.z < 0 ? LAYER_BACK : LAYER_FRONT);
   }
+
+  // 캐릭터 영상: 마우스 따라 살짝 기울고, 클릭하면 눌렸다 돌아온다
+  videoTiltY += (pointer.x * 7 - videoTiltY) * Math.min(1, dt * 6);
+  videoTiltX += (-pointer.y * 7 - videoTiltX) * Math.min(1, dt * 6);
+  videoScale += (1 - videoScale) * Math.min(1, dt * 7);
+  videoShake *= Math.exp(-5 * dt);
+  const wobble = Math.sin(t * 30) * 2.4 * videoShake;
+  videoEl.style.transform =
+    `perspective(900px) rotateX(${videoTiltX.toFixed(2)}deg)` +
+    ` rotateY(${videoTiltY.toFixed(2)}deg) rotate(${wobble.toFixed(2)}deg)` +
+    ` scale(${videoScale.toFixed(3)})`;
 
   camera.position.x += (pointer.x * 0.5 - camera.position.x) * 0.05;
   camera.position.y += (pointer.y * 0.5 - camera.position.y) * 0.05;
