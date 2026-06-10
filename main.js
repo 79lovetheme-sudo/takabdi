@@ -9,7 +9,6 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 const MODEL_PATHS = ["assets/models/skull.glb"];
 
 const ICON_SIZE = 1.0; // 모델 크기 (월드 단위)
-const VIDEO_HEIGHT = 4.8; // 가운데 영상 높이 (월드 단위)
 
 // 행성 궤도 설정: rx(가로 반지름), rz(깊이 반지름), 기울기, 속도, 모델 개수
 const ORBITS = [
@@ -17,21 +16,12 @@ const ORBITS = [
   { rx: 5.4, rz: 3.2, tiltX: 0.14, tiltZ: -0.1, speed: -0.2, count: 5, y: -0.2 },
 ];
 
-const canvas = document.getElementById("bg3d");
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  alpha: true,
-  antialias: true,
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+// 영상 뒤(layer 1)와 앞(layer 2)을 따로 그려서
+// 모델이 영상 뒤로 돌아 들어가는 입체 궤도를 만든다.
+const LAYER_BACK = 1;
+const LAYER_FRONT = 2;
 
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(
-  new RoomEnvironment(),
-  0.04
-).texture;
-
 const camera = new THREE.PerspectiveCamera(
   45,
   window.innerWidth / window.innerHeight,
@@ -39,87 +29,47 @@ const camera = new THREE.PerspectiveCamera(
   100
 );
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+function makePass(canvasId) {
+  const renderer = new THREE.WebGLRenderer({
+    canvas: document.getElementById(canvasId),
+    alpha: true,
+    antialias: true,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  const env = new THREE.PMREMGenerator(renderer).fromScene(
+    new RoomEnvironment(),
+    0.04
+  ).texture;
+  return { renderer, env };
+}
+
+const backPass = makePass("backCanvas");
+const frontPass = makePass("frontCanvas");
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+ambient.layers.enableAll();
+scene.add(ambient);
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
 dirLight.position.set(4, 6, 8);
+dirLight.layers.enableAll();
 scene.add(dirLight);
 
 // ─────────────────────────────────────────────
-// 가운데 영상: 비디오 텍스처 평면 (가장자리를 페이드 처리해 배경과 경계 없음)
-// ─────────────────────────────────────────────
-const video = document.getElementById("charVideo");
-video.play().catch(() => {
-  // 자동재생이 막히면 첫 터치/클릭에서 재생
-  const resume = () => {
-    video.play();
-    window.removeEventListener("pointerdown", resume);
-  };
-  window.addEventListener("pointerdown", resume);
-});
-
-// 가장자리가 부드럽게 사라지는 알파맵 생성
-function makeFeatherAlphaMap() {
-  const size = 512;
-  const inset = 48;
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, size, size);
-  ctx.filter = "blur(28px)";
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  if (ctx.roundRect) {
-    ctx.roundRect(inset, inset, size - inset * 2, size - inset * 2, 48);
-  } else {
-    ctx.rect(inset, inset, size - inset * 2, size - inset * 2);
-  }
-  ctx.fill();
-  const tex = new THREE.CanvasTexture(c);
-  return tex;
-}
-
-const videoTexture = new THREE.VideoTexture(video);
-videoTexture.colorSpace = THREE.SRGBColorSpace;
-
-const videoPlane = new THREE.Mesh(
-  new THREE.PlaneGeometry(1, 1),
-  new THREE.MeshBasicMaterial({
-    map: videoTexture,
-    alphaMap: makeFeatherAlphaMap(),
-    transparent: true,
-    depthWrite: true,
-    toneMapped: false,
-  })
-);
-videoPlane.scale.set(VIDEO_HEIGHT, VIDEO_HEIGHT, 1);
-scene.add(videoPlane);
-
-function fitVideoPlane() {
-  if (video.videoWidth && video.videoHeight) {
-    const aspect = video.videoWidth / video.videoHeight;
-    videoPlane.scale.set(VIDEO_HEIGHT * aspect, VIDEO_HEIGHT, 1);
-  }
-}
-video.addEventListener("loadedmetadata", fitVideoPlane);
-fitVideoPlane();
-
-// ─────────────────────────────────────────────
-// 궤도를 도는 3D 모델
+// 궤도
 // ─────────────────────────────────────────────
 const orbiters = []; // { mesh, orbit, angle0, spinSpeed }
-const orbitGroups = [];
 
-// 궤도선 (희미한 타원 라인)
-function makeOrbitLine(orbit) {
+// 궤도선: 뒤쪽 절반과 앞쪽 절반을 나눠 각 레이어에 그린다
+function makeOrbitHalfLine(orbit, fromA, toA, layer) {
   const points = [];
-  for (let i = 0; i <= 128; i++) {
-    const a = (i / 128) * Math.PI * 2;
+  for (let i = 0; i <= 64; i++) {
+    const a = fromA + ((toA - fromA) * i) / 64;
     points.push(
       new THREE.Vector3(Math.cos(a) * orbit.rx, 0, Math.sin(a) * orbit.rz)
     );
   }
-  return new THREE.Line(
+  const line = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(points),
     new THREE.LineBasicMaterial({
       color: 0xbbbbbb,
@@ -127,6 +77,8 @@ function makeOrbitLine(orbit) {
       opacity: 0.35,
     })
   );
+  line.layers.set(layer);
+  return line;
 }
 
 // GLB를 ICON_SIZE에 맞게 정규화
@@ -156,6 +108,10 @@ function fallbackIcon(index) {
   );
 }
 
+function setLayerDeep(object, layer) {
+  object.traverse((node) => node.layers.set(layer));
+}
+
 async function init() {
   let sources = [];
   if (MODEL_PATHS.length > 0) {
@@ -183,9 +139,9 @@ async function init() {
     group.rotation.x = orbit.tiltX;
     group.rotation.z = orbit.tiltZ;
     group.position.y = orbit.y;
-    group.add(makeOrbitLine(orbit));
+    group.add(makeOrbitHalfLine(orbit, Math.PI, Math.PI * 2, LAYER_BACK));
+    group.add(makeOrbitHalfLine(orbit, 0, Math.PI, LAYER_FRONT));
     scene.add(group);
-    orbitGroups.push(group);
 
     for (let i = 0; i < orbit.count; i++) {
       const mesh =
@@ -225,11 +181,14 @@ window.addEventListener("pointermove", (e) => {
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  backPass.renderer.setSize(window.innerWidth, window.innerHeight);
+  frontPass.renderer.setSize(window.innerWidth, window.innerHeight);
   fitCamera();
 });
 
 const clock = new THREE.Clock();
+const worldPos = new THREE.Vector3();
+
 function animate() {
   requestAnimationFrame(animate);
   const t = clock.getElapsedTime();
@@ -242,13 +201,22 @@ function animate() {
       Math.sin(a) * o.orbit.rz
     );
     o.mesh.rotation.y = t * o.spinSpeed;
+    // 영상보다 뒤에 있으면 뒤 캔버스, 앞에 있으면 앞 캔버스에 그린다
+    o.mesh.getWorldPosition(worldPos);
+    setLayerDeep(o.mesh, worldPos.z < 0 ? LAYER_BACK : LAYER_FRONT);
   }
 
   camera.position.x += (pointer.x * 0.5 - camera.position.x) * 0.05;
   camera.position.y += (pointer.y * 0.5 - camera.position.y) * 0.05;
   camera.lookAt(0, 0, 0);
 
-  renderer.render(scene, camera);
+  scene.environment = backPass.env;
+  camera.layers.set(LAYER_BACK);
+  backPass.renderer.render(scene, camera);
+
+  scene.environment = frontPass.env;
+  camera.layers.set(LAYER_FRONT);
+  frontPass.renderer.render(scene, camera);
 }
 
 init();

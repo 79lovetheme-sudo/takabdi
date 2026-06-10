@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TAKABDI</title>
+  <title>VEXSTUNI</title>
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
     {
@@ -15,25 +15,30 @@
   </script>
 </head>
 <body>
-  <!-- 영상 + 궤도를 도는 3D 모델이 함께 렌더링되는 캔버스 -->
-  <canvas id="bg3d"></canvas>
+  <!-- 영상 뒤를 지나가는 3D 모델 -->
+  <canvas id="backCanvas"></canvas>
 
-  <!-- 비디오 텍스처 소스 (화면에는 캔버스를 통해 표시됨) -->
-  <video
-    id="charVideo"
-    src="assets/video/character.mp4"
-    autoplay
-    loop
-    muted
-    playsinline
-  ></video>
+  <!-- 가운데 캐릭터 영상 (가장자리 페이드로 배경과 경계 없음) -->
+  <main class="stage">
+    <video
+      id="charVideo"
+      src="assets/video/character.mp4"
+      autoplay
+      loop
+      muted
+      playsinline
+    ></video>
+  </main>
+
+  <!-- 영상 앞을 지나가는 3D 모델 -->
+  <canvas id="frontCanvas"></canvas>
 
   <header class="site-title">
-    <h1>TAKABDI</h1>
+    <h1>VEXSTUNI</h1>
   </header>
 
   <footer class="site-footer">
-    <p>ⓒ takabdi</p>
+    <p>ⓒ vexstuni</p>
   </footer>
 
   <script type="module" src="main.js"></script>
