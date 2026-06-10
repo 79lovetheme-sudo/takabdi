@@ -8,7 +8,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 // 예: "assets/models/star.glb", "assets/models/heart.glb"
 // 비어 있으면 기본 도형 아이콘이 대신 표시됩니다.
 // ─────────────────────────────────────────────
-const MODEL_PATHS = [];
+const MODEL_PATHS = ["assets/models/skull.glb"];
 
 const ICON_SIZE = 1.1; // 아이콘 기본 크기 (월드 단위)
 
