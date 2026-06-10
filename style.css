@@ -1,0 +1,95 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+  font-family: "Helvetica Neue", Helvetica, Arial, "Apple SD Gothic Neo",
+    "Noto Sans KR", sans-serif;
+  color: #111;
+}
+
+/* 3D 캔버스: 화면 전체를 덮고 영상 뒤에 깔림 */
+#bg3d {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+}
+
+.site-title {
+  position: fixed;
+  top: 28px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.site-title h1 {
+  font-size: clamp(1.4rem, 3.5vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: 0.35em;
+  text-indent: 0.35em; /* letter-spacing으로 생기는 우측 치우침 보정 */
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.video-frame {
+  pointer-events: auto;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.08),
+    0 24px 64px rgba(0, 0, 0, 0.12);
+  background: #fff;
+  line-height: 0;
+}
+
+.video-frame video {
+  max-width: min(78vw, 720px);
+  max-height: 62vh;
+  width: auto;
+  height: auto;
+  display: block;
+}
+
+.site-footer {
+  position: fixed;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.site-footer p {
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+  color: #999;
+}
+
+@media (max-width: 600px) {
+  .video-frame video {
+    max-width: 86vw;
+    max-height: 56vh;
+  }
+}

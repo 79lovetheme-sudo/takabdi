@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TAKABDI</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D 아이콘이 떠다니는 캔버스 (배경 전체) -->
+  <canvas id="bg3d"></canvas>
+
+  <header class="site-title">
+    <h1>TAKABDI</h1>
+  </header>
+
+  <!-- 가운데 캐릭터 영상 -->
+  <main class="stage">
+    <div class="video-frame">
+      <video
+        src="assets/video/character.mp4"
+        autoplay
+        loop
+        muted
+        playsinline
+      ></video>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>ⓒ takabdi</p>
+  </footer>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
