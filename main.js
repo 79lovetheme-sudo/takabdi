@@ -4,26 +4,17 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 // ─────────────────────────────────────────────
-// 여기에 3D 모델링 파일(GLB/GLTF) 경로를 추가하세요.
-// 예: "assets/models/star.glb", "assets/models/heart.glb"
-// 비어 있으면 기본 도형 아이콘이 대신 표시됩니다.
+// 3D 모델링 파일(GLB/GLTF) 경로 목록
 // ─────────────────────────────────────────────
 const MODEL_PATHS = ["assets/models/skull.glb"];
 
-const ICON_SIZE = 1.1; // 아이콘 기본 크기 (월드 단위)
+const ICON_SIZE = 1.0; // 모델 크기 (월드 단위)
+const VIDEO_HEIGHT = 4.8; // 가운데 영상 높이 (월드 단위)
 
-// 화면 가운데(영상 영역)를 피해서 배치할 슬롯 (half-extent 기준 비율 좌표)
-const SLOTS = [
-  { x: -0.75, y: 0.55 },
-  { x: -0.82, y: 0.0 },
-  { x: -0.72, y: -0.55 },
-  { x: 0.75, y: 0.55 },
-  { x: 0.82, y: 0.0 },
-  { x: 0.72, y: -0.55 },
-  { x: -0.35, y: 0.8 },
-  { x: 0.35, y: 0.8 },
-  { x: -0.35, y: -0.8 },
-  { x: 0.35, y: -0.8 },
+// 행성 궤도 설정: rx(가로 반지름), rz(깊이 반지름), 기울기, 속도, 모델 개수
+const ORBITS = [
+  { rx: 4.4, rz: 2.4, tiltX: -0.16, tiltZ: 0.08, speed: 0.28, count: 4, y: 0.1 },
+  { rx: 5.4, rz: 3.2, tiltX: 0.14, tiltZ: -0.1, speed: -0.2, count: 5, y: -0.2 },
 ];
 
 const canvas = document.getElementById("bg3d");
@@ -47,42 +38,95 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   100
 );
-camera.position.z = 10;
 
 scene.add(new THREE.AmbientLight(0xffffff, 0.6));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
 dirLight.position.set(4, 6, 8);
 scene.add(dirLight);
 
-// z=0 평면에서 화면에 보이는 영역의 절반 크기
-function visibleHalfExtents() {
-  const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
-  return { x: halfH * camera.aspect, y: halfH };
-}
+// ─────────────────────────────────────────────
+// 가운데 영상: 비디오 텍스처 평면 (가장자리를 페이드 처리해 배경과 경계 없음)
+// ─────────────────────────────────────────────
+const video = document.getElementById("charVideo");
+video.play().catch(() => {
+  // 자동재생이 막히면 첫 터치/클릭에서 재생
+  const resume = () => {
+    video.play();
+    window.removeEventListener("pointerdown", resume);
+  };
+  window.addEventListener("pointerdown", resume);
+});
 
-const icons = [];
-
-function placeIcon(object, slot, index) {
-  const group = new THREE.Group();
-  group.add(object);
-  scene.add(group);
-  icons.push({
-    group,
-    slot,
-    bobSpeed: 0.6 + Math.random() * 0.6,
-    bobPhase: Math.random() * Math.PI * 2,
-    spinSpeed: 0.25 + Math.random() * 0.4,
-    spinAxis: index % 2 === 0 ? "y" : "x",
-  });
-  layoutIcons();
-}
-
-function layoutIcons() {
-  const half = visibleHalfExtents();
-  for (const icon of icons) {
-    icon.group.position.x = icon.slot.x * half.x;
-    icon.group.position.y = icon.slot.y * half.y;
+// 가장자리가 부드럽게 사라지는 알파맵 생성
+function makeFeatherAlphaMap() {
+  const size = 512;
+  const inset = 48;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, size, size);
+  ctx.filter = "blur(28px)";
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  if (ctx.roundRect) {
+    ctx.roundRect(inset, inset, size - inset * 2, size - inset * 2, 48);
+  } else {
+    ctx.rect(inset, inset, size - inset * 2, size - inset * 2);
   }
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  return tex;
+}
+
+const videoTexture = new THREE.VideoTexture(video);
+videoTexture.colorSpace = THREE.SRGBColorSpace;
+
+const videoPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({
+    map: videoTexture,
+    alphaMap: makeFeatherAlphaMap(),
+    transparent: true,
+    depthWrite: true,
+    toneMapped: false,
+  })
+);
+videoPlane.scale.set(VIDEO_HEIGHT, VIDEO_HEIGHT, 1);
+scene.add(videoPlane);
+
+function fitVideoPlane() {
+  if (video.videoWidth && video.videoHeight) {
+    const aspect = video.videoWidth / video.videoHeight;
+    videoPlane.scale.set(VIDEO_HEIGHT * aspect, VIDEO_HEIGHT, 1);
+  }
+}
+video.addEventListener("loadedmetadata", fitVideoPlane);
+fitVideoPlane();
+
+// ─────────────────────────────────────────────
+// 궤도를 도는 3D 모델
+// ─────────────────────────────────────────────
+const orbiters = []; // { mesh, orbit, angle0, spinSpeed }
+const orbitGroups = [];
+
+// 궤도선 (희미한 타원 라인)
+function makeOrbitLine(orbit) {
+  const points = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    points.push(
+      new THREE.Vector3(Math.cos(a) * orbit.rx, 0, Math.sin(a) * orbit.rz)
+    );
+  }
+  return new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({
+      color: 0xbbbbbb,
+      transparent: true,
+      opacity: 0.35,
+    })
+  );
 }
 
 // GLB를 ICON_SIZE에 맞게 정규화
@@ -99,26 +143,21 @@ function normalizeModel(root) {
   return wrapper;
 }
 
-// 모델이 없을 때 보여줄 기본 도형 아이콘
+// 모델 로드 실패 시 대체 도형
 function fallbackIcon(index) {
-  const palette = [0xff8fb1, 0x8fd3ff, 0xffd98f, 0xb59fff, 0x9fffc8, 0xff9f7a];
-  const geometries = [
-    new THREE.TorusGeometry(0.45, 0.18, 24, 64),
-    new THREE.IcosahedronGeometry(0.55, 0),
-    new THREE.TorusKnotGeometry(0.35, 0.12, 100, 16),
-    new THREE.OctahedronGeometry(0.55, 0),
-    new THREE.CapsuleGeometry(0.3, 0.5, 8, 24),
-    new THREE.ConeGeometry(0.45, 0.8, 32),
-  ];
-  const material = new THREE.MeshStandardMaterial({
-    color: palette[index % palette.length],
-    roughness: 0.25,
-    metalness: 0.1,
-  });
-  return new THREE.Mesh(geometries[index % geometries.length], material);
+  const palette = [0xff8fb1, 0x8fd3ff, 0xffd98f, 0xb59fff, 0x9fffc8];
+  return new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.5, 0),
+    new THREE.MeshStandardMaterial({
+      color: palette[index % palette.length],
+      roughness: 0.25,
+      metalness: 0.1,
+    })
+  );
 }
 
 async function init() {
+  let sources = [];
   if (MODEL_PATHS.length > 0) {
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath(
@@ -126,8 +165,7 @@ async function init() {
     );
     const loader = new GLTFLoader();
     loader.setDRACOLoader(dracoLoader);
-
-    const models = await Promise.all(
+    const results = await Promise.all(
       MODEL_PATHS.map((path) =>
         loader.loadAsync(path).catch((err) => {
           console.warn(`모델 로드 실패: ${path}`, err);
@@ -135,20 +173,47 @@ async function init() {
         })
       )
     );
-    const loaded = models.filter(Boolean);
+    sources = results.filter(Boolean).map((g) => g.scene);
+  }
 
-    SLOTS.forEach((slot, i) => {
-      if (loaded.length > 0) {
-        const source = loaded[i % loaded.length].scene;
-        placeIcon(normalizeModel(source.clone(true)), slot, i);
-      } else {
-        placeIcon(fallbackIcon(i), slot, i);
-      }
-    });
-  } else {
-    SLOTS.forEach((slot, i) => placeIcon(fallbackIcon(i), slot, i));
+  let iconIndex = 0;
+  for (const orbit of ORBITS) {
+    // 궤도 전체를 기울여서 입체감 있게
+    const group = new THREE.Group();
+    group.rotation.x = orbit.tiltX;
+    group.rotation.z = orbit.tiltZ;
+    group.position.y = orbit.y;
+    group.add(makeOrbitLine(orbit));
+    scene.add(group);
+    orbitGroups.push(group);
+
+    for (let i = 0; i < orbit.count; i++) {
+      const mesh =
+        sources.length > 0
+          ? normalizeModel(sources[iconIndex % sources.length].clone(true))
+          : fallbackIcon(iconIndex);
+      group.add(mesh);
+      orbiters.push({
+        mesh,
+        orbit,
+        angle0: (i / orbit.count) * Math.PI * 2,
+        spinSpeed: 0.5 + Math.random() * 0.5,
+      });
+      iconIndex++;
+    }
   }
 }
+
+// 화면 크기에 맞춰 궤도 전체가 보이도록 카메라 거리 조절
+function fitCamera() {
+  const fovRad = THREE.MathUtils.degToRad(camera.fov / 2);
+  const needHalfWidth = 6.6;
+  const needHalfHeight = 4.0;
+  const zForWidth = needHalfWidth / (Math.tan(fovRad) * camera.aspect);
+  const zForHeight = needHalfHeight / Math.tan(fovRad);
+  camera.position.z = Math.max(10, zForWidth, zForHeight);
+}
+fitCamera();
 
 // 마우스 패럴랙스
 const pointer = new THREE.Vector2(0, 0);
@@ -161,20 +226,22 @@ window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  layoutIcons();
+  fitCamera();
 });
 
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const t = clock.getElapsedTime();
-  const half = visibleHalfExtents();
 
-  for (const icon of icons) {
-    icon.group.position.y =
-      icon.slot.y * half.y + Math.sin(t * icon.bobSpeed + icon.bobPhase) * 0.18;
-    icon.group.rotation[icon.spinAxis] = t * icon.spinSpeed;
-    icon.group.rotation.z = Math.sin(t * 0.4 + icon.bobPhase) * 0.08;
+  for (const o of orbiters) {
+    const a = o.angle0 + t * o.orbit.speed;
+    o.mesh.position.set(
+      Math.cos(a) * o.orbit.rx,
+      Math.sin(t * 0.8 + o.angle0) * 0.12,
+      Math.sin(a) * o.orbit.rz
+    );
+    o.mesh.rotation.y = t * o.spinSpeed;
   }
 
   camera.position.x += (pointer.x * 0.5 - camera.position.x) * 0.05;

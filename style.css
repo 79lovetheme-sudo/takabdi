@@ -15,7 +15,7 @@ body {
   color: #111;
 }
 
-/* 3D 캔버스: 화면 전체를 덮고 영상 뒤에 깔림 */
+/* 영상과 3D 모델이 모두 그려지는 캔버스 */
 #bg3d {
   position: fixed;
   inset: 0;
@@ -23,6 +23,17 @@ body {
   height: 100%;
   display: block;
   z-index: 1;
+}
+
+/* 비디오 텍스처 소스: 화면에서는 숨기되 재생은 유지 */
+#charVideo {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .site-title {
@@ -42,35 +53,6 @@ body {
   text-indent: 0.35em; /* letter-spacing으로 생기는 우측 치우침 보정 */
 }
 
-.stage {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.video-frame {
-  pointer-events: auto;
-  border-radius: 24px;
-  overflow: hidden;
-  box-shadow:
-    0 4px 24px rgba(0, 0, 0, 0.08),
-    0 24px 64px rgba(0, 0, 0, 0.12);
-  background: #fff;
-  line-height: 0;
-}
-
-.video-frame video {
-  max-width: min(78vw, 720px);
-  max-height: 62vh;
-  width: auto;
-  height: auto;
-  display: block;
-}
-
 .site-footer {
   position: fixed;
   bottom: 20px;
@@ -85,11 +67,4 @@ body {
   font-size: 0.75rem;
   letter-spacing: 0.2em;
   color: #999;
-}
-
-@media (max-width: 600px) {
-  .video-frame video {
-    max-width: 86vw;
-    max-height: 56vh;
-  }
 }

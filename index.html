@@ -15,25 +15,22 @@
   </script>
 </head>
 <body>
-  <!-- 3D 아이콘이 떠다니는 캔버스 (배경 전체) -->
+  <!-- 영상 + 궤도를 도는 3D 모델이 함께 렌더링되는 캔버스 -->
   <canvas id="bg3d"></canvas>
+
+  <!-- 비디오 텍스처 소스 (화면에는 캔버스를 통해 표시됨) -->
+  <video
+    id="charVideo"
+    src="assets/video/character.mp4"
+    autoplay
+    loop
+    muted
+    playsinline
+  ></video>
 
   <header class="site-title">
     <h1>TAKABDI</h1>
   </header>
-
-  <!-- 가운데 캐릭터 영상 -->
-  <main class="stage">
-    <div class="video-frame">
-      <video
-        src="assets/video/character.mp4"
-        autoplay
-        loop
-        muted
-        playsinline
-      ></video>
-    </div>
-  </main>
 
   <footer class="site-footer">
     <p>ⓒ takabdi</p>
